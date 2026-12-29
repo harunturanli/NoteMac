@@ -10,6 +10,7 @@ Swift 6 + SwiftUI + AppKit (`NSTextView`) ile sıfır WebView ve sıfır harici 
 
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/harunturanli/NoteMac/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org)
+[![Downloads](https://img.shields.io/github/downloads/harunturanli/NoteMac/total?color=16a34a&logo=github&label=Downloads)](https://github.com/harunturanli/NoteMac/releases)
 [![Size](https://img.shields.io/badge/DMG-~2.7%20MB-16a34a)](https://github.com/harunturanli/NoteMac/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
