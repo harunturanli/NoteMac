@@ -14,7 +14,7 @@ Swift 6 + SwiftUI + AppKit (`NSTextView`) ile sıfır WebView ve sıfır harici 
 [![Size](https://img.shields.io/badge/DMG-~2.7%20MB-16a34a)](https://github.com/harunturanli/NoteMac/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-### [⬇️ NoteMac v1.0.0 (.dmg) İndir — Apple Silicon](https://github.com/harunturanli/NoteMac/releases/download/v1.0.0/NoteMac_Swift_aarch64.dmg)
+### [⬇️ NoteMac v1.0.1 (.dmg) İndir — Apple Silicon](https://github.com/harunturanli/NoteMac/releases/download/v1.0.1/NoteMac_Swift_aarch64.dmg)
 
 </div>
 
