@@ -347,95 +347,193 @@ struct SummarySheet: View {
 
 struct SettingsSheet: View {
     @ObservedObject var store: EditorStore
+    @State private var selectedTab: Int = 0
     @State private var sessionName = ""
     @State private var udlName = ""
     @State private var udlExt = ""
     @State private var udlKw = ""
 
+    private var backupPath: String {
+        (try? SessionManager.sessionDirectoryURL().path) ?? "~/Library/Application Support/NoteMacSwift"
+    }
+
     var body: some View {
-        TabView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Mevcut açık sekmeleri adlandırılmış oturum olarak kaydedin veya yükleyin.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    TextField("Oturum adı...", text: $sessionName)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Kaydet") {
-                        guard !sessionName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                        store.saveNamedSession(sessionName.trimmingCharacters(in: .whitespaces))
-                        sessionName = ""
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                List {
-                    ForEach(store.namedSessions.keys.sorted(), id: \.self) { key in
-                        HStack {
-                            Text(key)
-                            Spacer()
-                            Button("Yükle") { store.loadNamedSession(key) }
-                            Button(role: .destructive) {
-                                store.namedSessions.removeValue(forKey: key)
-                                store.persistExtras()
-                            } label: { Image(systemName: "trash") }
-                        }
-                    }
-                }
-            }
-            .padding()
-            .tabItem { Text("Oturumlar") }
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    TextField("Dil adı", text: $udlName).textFieldStyle(.roundedBorder)
-                    TextField("Uzantı (.dsl)", text: $udlExt).textFieldStyle(.roundedBorder)
-                    TextField("Anahtarlar", text: $udlKw).textFieldStyle(.roundedBorder)
-                    Button("Ekle") {
-                        guard !udlName.isEmpty else { return }
-                        store.udlDefs.append(UdlDefinition(name: udlName, extensions: udlExt, keywords: udlKw, lineComment: "#"))
-                        store.persistExtras()
-                        udlName = ""; udlExt = ""; udlKw = ""
-                    }
-                }
-                List {
-                    ForEach(store.udlDefs) { d in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text("\(d.name) (\(d.extensions))").font(.callout.bold())
-                                Text(d.keywords).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button(role: .destructive) {
-                                store.udlDefs.removeAll { $0.id == d.id }
-                                store.persistExtras()
-                            } label: { Image(systemName: "trash") }
-                        }
-                    }
-                }
-            }
-            .padding()
-            .tabItem { Text("Özel Diller (UDL)") }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Picker("Tema", selection: $store.theme) {
-                    ForEach(ThemePreference.allCases) { t in Text(t.rawValue).tag(t) }
-                }
-                .pickerStyle(.segmented)
-                Toggle("Boşluk/Sekme Karakterlerini Göster", isOn: $store.showWhitespace)
-                Toggle("Satır Sonu (EOL) Karakterlerini Göster", isOn: $store.showEol)
-                Toggle("Satır Kaydırma (Word Wrap)", isOn: $store.wordWrap)
-                Toggle("Belge Haritası (Minimap)", isOn: $store.showMinimap)
+        VStack(spacing: 0) {
+            HStack {
+                Text("Ayarlar")
+                    .font(.headline)
                 Spacer()
+                Button {
+                    store.persistSessionNow()
+                    store.settingsOpen = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
             }
-            .padding()
-            .tabItem { Text("Görünüm") }
-        }
-        .frame(width: 520, height: 340)
-        .safeAreaInset(edge: .bottom) {
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+
+            Picker("", selection: $selectedTab) {
+                Text("Genel & Hot Exit").tag(0)
+                Text("Görünüm").tag(1)
+                Text("Oturumlar").tag(2)
+                Text("Özel Diller (UDL)").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+
+            Divider()
+
+            Group {
+                if selectedTab == 0 {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Toggle("Hot Exit (Çıkışta kaydedilmemiş sekmeleri otomatik yedekle)", isOn: $store.hotExitEnabled)
+                            .onChange(of: store.hotExitEnabled) { _, _ in
+                                store.persistSessionNow()
+                            }
+
+                        Text("Yedekleme Dizini:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(backupPath)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.secondary.opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                        HStack(spacing: 10) {
+                            Button("Şimdi Yedekle") {
+                                store.persistSessionNow()
+                                store.showToast("Oturum ve açık sekmeler yedeklendi.")
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button("Yedek Klasörünü Aç") {
+                                EncodingAndFileOps.revealInFinder(path: backupPath)
+                            }
+                        }
+
+                        if let ms = store.lastSavedMs {
+                            let df: DateFormatter = {
+                                let f = DateFormatter(); f.dateFormat = "dd.MM.yyyy HH:mm:ss"; return f
+                            }()
+                            Text("Son yedekleme: \(df.string(from: Date(timeIntervalSince1970: ms / 1000)))")
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        }
+                        Spacer()
+                    }
+                    .padding(16)
+                } else if selectedTab == 1 {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Tema:")
+                            Picker("", selection: $store.theme) {
+                                ForEach(ThemePreference.allCases) { t in Text(t.rawValue).tag(t) }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 240)
+                        }
+                        HStack {
+                            Text("Yazı Tipi Boyutu: \(Int(store.fontSize)) pt")
+                            Spacer()
+                            Slider(value: $store.fontSize, in: 9...28, step: 1)
+                                .frame(width: 220)
+                        }
+                        Toggle("Boşluk/Sekme Karakterlerini Göster", isOn: $store.showWhitespace)
+                        Toggle("Satır Sonu (EOL) Karakterlerini Göster", isOn: $store.showEol)
+                        Toggle("Satır Kaydırma (Word Wrap)", isOn: $store.wordWrap)
+                        Toggle("Belge Haritası (Minimap)", isOn: $store.showMinimap)
+                        Toggle("Canlı Log Takibi (tail -f)", isOn: $store.monitoringMode)
+                        Spacer()
+                    }
+                    .padding(16)
+                } else if selectedTab == 2 {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Mevcut açık sekmeleri adlandırılmış oturum olarak kaydedin veya yükleyin.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            TextField("Oturum adı...", text: $sessionName)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Kaydet") {
+                                let trimmed = sessionName.trimmingCharacters(in: .whitespaces)
+                                guard !trimmed.isEmpty else { return }
+                                store.saveNamedSession(trimmed)
+                                sessionName = ""
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        List {
+                            ForEach(store.namedSessions.keys.sorted(), id: \.self) { key in
+                                HStack {
+                                    Text(key)
+                                    Spacer()
+                                    Button("Yükle") { store.loadNamedSession(key) }
+                                    Button(role: .destructive) {
+                                        store.namedSessions.removeValue(forKey: key)
+                                        store.persistExtras()
+                                    } label: { Image(systemName: "trash") }
+                                }
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .padding(16)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            TextField("Dil adı", text: $udlName).textFieldStyle(.roundedBorder)
+                            TextField("Uzantı (.dsl)", text: $udlExt).textFieldStyle(.roundedBorder)
+                            TextField("Anahtarlar", text: $udlKw).textFieldStyle(.roundedBorder)
+                            Button("Ekle") {
+                                guard !udlName.isEmpty else { return }
+                                store.udlDefs.append(UdlDefinition(name: udlName, extensions: udlExt, keywords: udlKw, lineComment: "#"))
+                                store.persistExtras()
+                                udlName = ""; udlExt = ""; udlKw = ""
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        List {
+                            ForEach(store.udlDefs) { d in
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text("\(d.name) (\(d.extensions))").font(.callout.bold())
+                                        Text(d.keywords).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(role: .destructive) {
+                                        store.udlDefs.removeAll { $0.id == d.id }
+                                        store.persistExtras()
+                                    } label: { Image(systemName: "trash") }
+                                }
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .padding(16)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
             HStack {
                 Spacer()
-                Button("Kapat") { store.settingsOpen = false }
-                    .padding(10)
+                Button("Tamam") {
+                    store.persistSessionNow()
+                    store.settingsOpen = false
+                }
+                .buttonStyle(.borderedProminent)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
+        .frame(width: 560, height: 390)
+        .background(Color(NSColor.windowBackgroundColor))
     }
 }

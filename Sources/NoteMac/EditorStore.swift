@@ -19,11 +19,12 @@ final class EditorStore: ObservableObject {
     @Published var monitoringMode: Bool = false
     @Published var fullscreenMode: Bool = false
 
-    @Published var theme: ThemePreference = .system
-    @Published var showWhitespace: Bool = false
-    @Published var showEol: Bool = false
-    @Published var wordWrap: Bool = false
-    @Published var fontSize: CGFloat = 13
+    @Published var theme: ThemePreference = .system { didSet { if isInitialized { scheduleHotExitSave() } } }
+    @Published var showWhitespace: Bool = false { didSet { if isInitialized { scheduleHotExitSave() } } }
+    @Published var showEol: Bool = false { didSet { if isInitialized { scheduleHotExitSave() } } }
+    @Published var wordWrap: Bool = false { didSet { if isInitialized { scheduleHotExitSave() } } }
+    @Published var hotExitEnabled: Bool = true { didSet { if isInitialized { scheduleHotExitSave() } } }
+    @Published var fontSize: CGFloat = 13 { didSet { if isInitialized { scheduleHotExitSave() } } }
     @Published var lastSavedMs: Double?
     @Published var toastMessage: String?
 
@@ -57,8 +58,11 @@ final class EditorStore: ObservableObject {
     private var newTabCounter: Int = 1
     private var lastMatchOffset: Int = 0
     private var autosaveTimer: Timer?
+    private var debounceSaveTimer: Timer?
     private var watchTimer: Timer?
     private var knownModDates: [String: Date] = [:]
+    private var isInitialized: Bool = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
 
     private let macroKey = "notemac_swift_macro_v1"
     private let udlKey = "notemac_swift_udl_v1"
@@ -68,7 +72,36 @@ final class EditorStore: ObservableObject {
     init() {
         loadExtras()
         restoreSession()
+        isInitialized = true
         startTimers()
+        installLifecycleObservers()
+    }
+
+    private func installLifecycleObservers() {
+        let nc = NotificationCenter.default
+        let names: [Notification.Name] = [
+            NSApplication.willTerminateNotification,
+            NSApplication.willResignActiveNotification,
+            NSApplication.didHideNotification,
+        ]
+        for name in names {
+            let obs = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.persistSessionNow()
+                }
+            }
+            lifecycleObservers.append(obs)
+        }
+    }
+
+    func scheduleHotExitSave() {
+        guard hotExitEnabled else { return }
+        debounceSaveTimer?.invalidate()
+        debounceSaveTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.persistSessionNow()
+            }
+        }
     }
 
     var isDarkEffective: Bool {
@@ -128,6 +161,10 @@ final class EditorStore: ObservableObject {
             showEol = restored.meta.showEol
             wordWrap = restored.meta.wordWrap
             showMinimap = restored.meta.showMinimap
+            hotExitEnabled = restored.meta.hotExitEnabled ?? true
+            if let fs = restored.meta.fontSize, fs >= 9, fs <= 28 {
+                fontSize = CGFloat(fs)
+            }
             lastSavedMs = restored.meta.lastSavedMs
             if let root = restored.meta.workspaceRoot {
                 workspaceRoot = root
@@ -141,12 +178,17 @@ final class EditorStore: ObservableObject {
                 }
                 if let p = t.path { recordModDate(p) }
             }
+            if let active = activeTab {
+                jumpTarget = JumpTarget(line: active.cursorLine, column: active.cursorCol, length: 0)
+            }
         } else {
             newTab()
         }
     }
 
     func persistSessionNow() {
+        guard hotExitEnabled else { return }
+        debounceSaveTimer?.invalidate()
         lastSavedMs = SessionManager.save(
             tabs: tabs,
             activeTabId: activeTabId,
@@ -155,12 +197,14 @@ final class EditorStore: ObservableObject {
             showWhitespace: showWhitespace,
             showEol: showEol,
             wordWrap: wordWrap,
-            showMinimap: showMinimap
+            showMinimap: showMinimap,
+            hotExitEnabled: hotExitEnabled,
+            fontSize: Double(fontSize)
         )
     }
 
     private func startTimers() {
-        autosaveTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in
+        autosaveTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.persistSessionNow() }
         }
         watchTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -222,6 +266,7 @@ final class EditorStore: ObservableObject {
         tabs.append(tab)
         activeTabId = tab.id
         diffActive = false
+        if isInitialized { scheduleHotExitSave() }
     }
 
     func closeTab(_ id: UUID) {
@@ -232,6 +277,7 @@ final class EditorStore: ObservableObject {
         } else if activeTabId == id {
             activeTabId = tabs[min(idx, tabs.count - 1)].id
         }
+        scheduleHotExitSave()
     }
 
     func closeOthers(_ id: UUID) {
@@ -260,6 +306,7 @@ final class EditorStore: ObservableObject {
         if tabs[idx].content != content {
             tabs[idx].content = content
             tabs[idx].isDirty = true
+            scheduleHotExitSave()
         }
     }
 

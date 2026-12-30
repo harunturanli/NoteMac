@@ -144,6 +144,8 @@ struct PersistedSession: Codable {
     let wordWrap: Bool
     let showMinimap: Bool
     let lastSavedMs: Double
+    var hotExitEnabled: Bool?
+    var fontSize: Double?
 }
 
 struct JumpTarget: Equatable {

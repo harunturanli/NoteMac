@@ -24,6 +24,11 @@ struct NoteMacApp: App {
         }
         .defaultSize(width: 1320, height: 840)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Ayarlar...") { store.settingsOpen = true }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("Yeni Sekme") { store.newTab() }
                     .keyboardShortcut("n", modifiers: .command)

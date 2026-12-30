@@ -1,6 +1,10 @@
 import Foundation
 
 enum SessionManager {
+    static func sessionDirectoryURL() throws -> URL {
+        try appDir()
+    }
+
     private static func appDir() throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,
@@ -24,7 +28,9 @@ enum SessionManager {
         showWhitespace: Bool,
         showEol: Bool,
         wordWrap: Bool,
-        showMinimap: Bool
+        showMinimap: Bool,
+        hotExitEnabled: Bool,
+        fontSize: Double
     ) -> Double {
         let now = Date().timeIntervalSince1970 * 1000
         guard let dir = try? appDir() else { return now }
@@ -73,7 +79,9 @@ enum SessionManager {
             showEol: showEol,
             wordWrap: wordWrap,
             showMinimap: showMinimap,
-            lastSavedMs: now
+            lastSavedMs: now,
+            hotExitEnabled: hotExitEnabled,
+            fontSize: fontSize
         )
         if let data = try? JSONEncoder().encode(payload) {
             try? data.write(to: dir.appendingPathComponent("session.json"), options: .atomic)
